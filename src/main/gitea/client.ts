@@ -1,12 +1,10 @@
 import {
   deriveGiteaCommitStatus,
   mapGiteaPullRequest,
-  mapGiteaPullRequestState,
   type GiteaPullRequestInfo,
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import { findOwnedBranchPullRequest, matchesBranch } from './pull-request-head-ownership'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
@@ -20,6 +18,10 @@ import {
   giteaAuthHeadersForBaseUrl,
   normalizeGiteaApiBaseUrl
 } from './auth-config'
+import {
+  isHiddenGiteaBranchPullRequest,
+  type GiteaBranchLookup
+} from './branch-pull-request-visibility'
 import { resolveGiteaAuth, type GiteaResolvedAuth } from './requests/gitea-request'
 import { savedServerAuthStatus, type GiteaAuthStatus } from './servers/gitea-saved-server-status'
 
@@ -31,8 +33,6 @@ const PULL_REQUEST_PAGE_LIMIT = 50
 const MAX_PULL_REQUEST_PAGES = 5
 
 export type { GiteaAuthStatus }
-
-type BranchLookupOptions = HostedReviewExecutionOptions & { creationBaseBranch?: string }
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
@@ -176,7 +176,7 @@ export async function getGiteaPullRequestForBranch(
   branch: string,
   linkedPRNumber?: number | null,
   connectionId?: string | null,
-  options: BranchLookupOptions = {},
+  options: GiteaBranchLookup = {},
   throwOnFailure = false
 ): Promise<GiteaPullRequestInfo | null> {
   const branchName = branch.replace(/^refs\/heads\//, '')
@@ -241,25 +241,25 @@ export async function getGiteaPullRequestForBranch(
         )
       : null
   const raw = direct === undefined ? await findOwned(scan?.pullRequests ?? []) : direct
-  if (raw) {
-    const hideOnDefaultBranch =
-      !creationBase &&
-      (await shouldHideNonOpenReviewOnDefaultBranch({
-        state: mapGiteaPullRequestState(raw),
-        reviewNumber: raw.number ?? null,
-        linkedReviewNumber: linkedPRNumber,
-        branchName,
-        repoPath,
-        connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
-      }))
-    if (!hideOnDefaultBranch) {
-      const review = await normalizePullRequest(repo, auth, raw)
-      if (!review && creationBase) {
-        throw new Error('Gitea returned an invalid pull request')
-      }
-      return review
+  if (
+    raw &&
+    !(await isHiddenGiteaBranchPullRequest({
+      raw,
+      repo,
+      branchName,
+      linkedPRNumber,
+      repoPath,
+      connectionId,
+      options,
+      request: (path, searchParams) =>
+        requestJsonAtBase(auth.apiBaseUrl, path, { searchParams, token: auth.token }, true)
+    }))
+  ) {
+    const review = await normalizePullRequest(repo, auth, raw)
+    if (!review && creationBase) {
+      throw new Error('Gitea returned an invalid pull request')
     }
+    return review
   }
 
   if (typeof linkedPRNumber === 'number') {
@@ -305,7 +305,7 @@ export function getGiteaPullRequestForBranchOrThrow(
   branch: string,
   linkedPRNumber?: number | null,
   connectionId?: string | null,
-  options: BranchLookupOptions = {}
+  options: GiteaBranchLookup = {}
 ): Promise<GiteaPullRequestInfo | null> {
   return getGiteaPullRequestForBranch(repoPath, branch, linkedPRNumber, connectionId, options, true)
 }

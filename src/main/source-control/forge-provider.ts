@@ -276,7 +276,12 @@ const giteaForgeProvider = {
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
+      {
+        ...hostedReviewExecutionArgs(input)[0],
+        creationBaseBranch: input.creationBaseBranch,
+        currentHeadOid: input.currentHeadOid,
+        userRefresh: input.userRefresh
+      }
     )
     return pr ? mapGiteaReview(pr) : null
   },
