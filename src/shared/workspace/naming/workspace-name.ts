@@ -48,7 +48,7 @@ export type WorkspaceIntentWorkItem = {
   type: 'issue' | 'pr' | 'mr'
   number: number
   title: string
-  provider?: 'github' | 'gitlab' | 'linear' | 'jira' | 'youtrack'
+  provider?: 'github' | 'gitlab' | 'linear' | 'jira' | 'gitea' | 'youtrack'
   linearIdentifier?: string
   jiraIdentifier?: string
   youtrackIdentifier?: string

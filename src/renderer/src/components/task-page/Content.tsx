@@ -7,8 +7,8 @@ import ProjectViewWrapper from '@/components/github-project/ProjectViewWrapper'
 import { TaskPageGitHubList } from './github/listing/List'
 import { TaskPageGitLabTodoList } from './gitlab/TodoList'
 import { TaskPageGitLabItemList } from './gitlab/ItemList'
-import { TaskPageJiraContent } from './jira/Content'
 import { YouTrackTaskContent } from '@/components/youtrack/YouTrackTaskContent'
+import { TaskPageGiteaContent } from './gitea/Content'
 export function TaskPageContent({
   model
 }: {
@@ -80,6 +80,6 @@ export function TaskPageContent({
   ) : taskSource === 'youtrack' ? (
     <YouTrackTaskContent onHide={() => hideTaskSource('youtrack', 'YouTrack')} />
   ) : (
-    <TaskPageJiraContent model={model} />
+    <TaskPageGiteaContent model={model} />
   )
 }

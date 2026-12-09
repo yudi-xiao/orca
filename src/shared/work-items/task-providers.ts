@@ -1,12 +1,6 @@
-export type TaskProvider = 'github' | 'gitlab' | 'linear' | 'jira' | 'youtrack'
+export const TASK_PROVIDERS = ['github', 'gitlab', 'linear', 'jira', 'gitea', 'youtrack'] as const
 
-export const TASK_PROVIDERS: readonly TaskProvider[] = [
-  'github',
-  'gitlab',
-  'linear',
-  'jira',
-  'youtrack'
-]
+export type TaskProvider = (typeof TASK_PROVIDERS)[number]
 
 /** YouTrack is opt-in: it appears once connected or enabled in Settings → Tasks. */
 export const DEFAULT_VISIBLE_TASK_PROVIDERS: readonly TaskProvider[] = TASK_PROVIDERS.filter(
@@ -109,6 +103,10 @@ function isTaskProviderAvailable(
   }
   // Disconnected Jira must remain visible as its own first-time setup entry point.
   if (provider === 'jira' || provider === 'youtrack') {
+    return true
+  }
+  // Why: Gitea connects from the Tasks surface too, same entry-point argument as Jira.
+  if (provider === 'gitea') {
     return true
   }
   return availability.linearConnected

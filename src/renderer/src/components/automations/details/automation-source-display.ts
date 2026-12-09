@@ -58,6 +58,8 @@ function getProviderLabel(provider: TaskSourceContext['provider']): string {
       return 'Jira'
     case 'youtrack':
       return 'YouTrack'
+    case 'gitea':
+      return 'Gitea'
   }
 }
 
@@ -75,6 +77,12 @@ function getSourceIdentityLabel(sourceContext: TaskSourceContext): string | null
         return identity.workspaceName ?? identity.workspaceId ?? null
       case 'jira':
         return identity.siteUrl ?? identity.siteId ?? null
+      case 'gitea': {
+        // Two Gitea servers can host the same owner/repo, so the server leads, like a web path.
+        const server = identity.baseUrl?.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/\/+$/, '')
+        const repo = identity.owner && identity.repo ? `${identity.owner}/${identity.repo}` : null
+        return [server, repo].filter(Boolean).join('/') || null
+      }
     }
   }
   return sourceContext.accountLabel ?? sourceContext.repoId ?? null
