@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { YouTrackIssue, YouTrackState } from '../../../../shared/youtrack-types'
 
 export function YouTrackStatePill({
@@ -156,7 +157,7 @@ function YouTrackIssueRow({
               size="icon-xs"
               onClick={(event) => {
                 event.stopPropagation()
-                void window.api.shell.openUrl(issue.url)
+                openAppHttpLink(issue.url, { event })
               }}
               aria-label={t('youtrack.list.openInYouTrackFor', 'Open {{id}} in YouTrack', {
                 id: issue.idReadable

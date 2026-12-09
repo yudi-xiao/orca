@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useAppStore } from '@/store'
 import {
   TASK_PROVIDERS,
@@ -193,7 +194,9 @@ export function YouTrackConnectDialog({
                     variant="link"
                     size="sm"
                     className="h-auto p-0 text-xs align-baseline"
-                    onClick={() => void window.api.shell.openUrl(tokenSettingsUrl)}
+                    onClick={(event) => {
+                      openAppHttpLink(tokenSettingsUrl, { event })
+                    }}
                   >
                     {t('youtrack.connect.openTokenSettings', 'open in YouTrack')}
                   </Button>

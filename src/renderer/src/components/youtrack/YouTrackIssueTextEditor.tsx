@@ -37,7 +37,8 @@ export function YouTrackIssueTextEditor({
   const setDraft = (patch: { title: string } | { description: string }): void =>
     setDraftState((current) => ({ ...resolveIssueTextDraftState(current, source), ...patch }))
 
-  const save = async (description = resolved.description): Promise<void> => {
+  const save = async (nextDescription?: string): Promise<void> => {
+    const description = nextDescription ?? resolved.description
     const api = window.api.youtrack
     const plan = getIssueTextSavePlan({
       field,

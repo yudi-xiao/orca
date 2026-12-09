@@ -33,6 +33,7 @@ export const YOUTRACK_METHODS = [
     name: 'youtrack.issue',
     params: YouTrackIssueRead,
     permission: 'workspace',
+    share: 'not-shared',
     handler: async (params, { runtime }) =>
       readYouTrackIssueForAgents(params, callerWorktrees(runtime))
   }),
@@ -40,12 +41,14 @@ export const YOUTRACK_METHODS = [
     name: 'youtrack.list',
     params: YouTrackIssueList,
     permission: 'workspace',
+    share: 'not-shared',
     handler: async (params) => listYouTrackIssuesForAgents(params)
   }),
   defineMethod({
     name: 'youtrack.commentAdd',
     params: YouTrackCommentAdd,
     permission: 'workspace',
+    share: 'not-shared',
     handler: async (params, { runtime }) =>
       addYouTrackCommentForAgents(params, callerWorktrees(runtime))
   }),
@@ -53,6 +56,7 @@ export const YOUTRACK_METHODS = [
     name: 'youtrack.stateSet',
     params: YouTrackStateSet,
     permission: 'workspace',
+    share: 'not-shared',
     handler: async (params, { runtime }) =>
       setYouTrackStateForAgents(params, callerWorktrees(runtime))
   }),
@@ -60,6 +64,7 @@ export const YOUTRACK_METHODS = [
     name: 'youtrack.fieldSet',
     params: YouTrackFieldSet,
     permission: 'workspace',
+    share: 'not-shared',
     handler: async (params, { runtime }) =>
       setYouTrackFieldForAgents(params, callerWorktrees(runtime))
   }),
@@ -67,6 +72,7 @@ export const YOUTRACK_METHODS = [
     name: 'youtrack.create',
     params: YouTrackIssueCreate,
     permission: 'workspace',
+    share: 'not-shared',
     handler: async (params) => createYouTrackIssueForAgents(params)
   })
 ]

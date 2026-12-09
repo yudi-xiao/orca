@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type {
   YouTrackComment,
   YouTrackIssue,
@@ -310,7 +311,9 @@ export function YouTrackIssueSheet({
                       variant="ghost"
                       size="icon-sm"
                       className="shrink-0"
-                      onClick={() => void window.api.shell.openUrl(displayed.url)}
+                      onClick={(event) => {
+                        openAppHttpLink(displayed.url, { event })
+                      }}
                       aria-label={t('youtrack.list.openInYouTrack', 'Open in YouTrack')}
                     >
                       <ExternalLink className="size-4" />

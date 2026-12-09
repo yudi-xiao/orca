@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { YouTrackIssuePreset } from '../../../../shared/youtrack-types'
 import { YouTrackConnectDialog } from './YouTrackConnectDialog'
 import { YouTrackCreateIssueDialog } from './YouTrackCreateIssueDialog'
@@ -121,7 +122,7 @@ function YouTrackToolbar(): React.JSX.Element {
           <DropdownMenuItem
             onSelect={() => {
               if (status.baseUrl) {
-                void window.api.shell.openUrl(status.baseUrl)
+                openAppHttpLink(status.baseUrl)
               }
             }}
           >
