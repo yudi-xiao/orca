@@ -116,7 +116,7 @@ export async function getGiteaAuthStatus(): Promise<GiteaAuthStatus> {
   const tokenConfigured = config.token !== null
   const baseUrlFromEnv = config.apiBaseUrlFromEnv === true
   if (!config.apiBaseUrl) {
-    return savedServerAuthStatus(tokenConfigured)
+    return savedServerAuthStatus(tokenConfigured, baseUrlFromEnv)
   }
 
   if (!tokenConfigured) {

@@ -10,7 +10,10 @@ export type GiteaAuthStatus = {
 }
 
 // Servers connected in Settings authenticate when their token was verified at connect time.
-export async function savedServerAuthStatus(tokenConfigured: boolean): Promise<GiteaAuthStatus> {
+export async function savedServerAuthStatus(
+  tokenConfigured: boolean,
+  baseUrlFromEnv = false
+): Promise<GiteaAuthStatus> {
   const saved = await getServerTokens().catch(() => [])
   const first = saved[0]?.server
   return first
@@ -19,6 +22,7 @@ export async function savedServerAuthStatus(tokenConfigured: boolean): Promise<G
         authenticated: true,
         account: first.account,
         baseUrl: first.baseUrl,
+        baseUrlFromEnv,
         tokenConfigured: true
       }
     : {
@@ -26,6 +30,7 @@ export async function savedServerAuthStatus(tokenConfigured: boolean): Promise<G
         authenticated: false,
         account: null,
         baseUrl: null,
+        baseUrlFromEnv,
         tokenConfigured
       }
 }

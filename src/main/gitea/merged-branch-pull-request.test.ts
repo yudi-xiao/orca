@@ -42,7 +42,8 @@ async function serveMergedPullRequest(number: number): Promise<void> {
     owner: 'team',
     repo: 'repo',
     apiBaseUrl: 'https://gitea.example/api/v1',
-    webBaseUrl: 'https://gitea.example'
+    webBaseUrl: 'https://gitea.example',
+    explicitHttpRemote: false
   })
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = new URL(String(input))
