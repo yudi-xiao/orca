@@ -1,6 +1,6 @@
 {
   "name": "orca",
-  "version": "1.4.300-youtrack-gitea",
+  "version": "1.4.300-youtrack-gitea-cert",
   "description": "Next-gen IDE for parallel agentic development",
   "homepage": "https://github.com/stablyai/orca",
   "author": "stablyai",
