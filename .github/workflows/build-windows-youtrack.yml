@@ -136,7 +136,7 @@ jobs:
         shell: bash
         run: pnpm run build:release
 
-      - name: Package Windows NSIS installer (unsigned)
+      - name: Package Windows NSIS installer (signed with Comilogic Dev)
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 30
@@ -146,6 +146,10 @@ jobs:
         env:
           ORCA_BUILD_COMMIT: ${{ github.sha }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
       - name: Stage versioned Windows installer and compute SHA256
         id: artifact
@@ -166,6 +170,36 @@ jobs:
           echo "size=$size" >> "$GITHUB_OUTPUT"
           echo "Built $out ($size bytes, sha256=$sha)"
 
+      - name: Verify Windows Authenticode signature
+        shell: pwsh
+        env:
+          INSTALLER_PATH: ${{ steps.artifact.outputs.path }}
+          EXPECTED_SUBJECT: 'CN=Comilogic Dev'
+          EXPECTED_THUMBPRINT: 'C6659316D9689B034DBEB66AC23346BF82456C18'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sig = Get-AuthenticodeSignature -FilePath $env:INSTALLER_PATH
+          Write-Host "Path: $($sig.Path)"
+          Write-Host "Status: $($sig.Status)"
+          Write-Host "StatusMessage: $($sig.StatusMessage)"
+          Write-Host "Subject: $($sig.SignerCertificate.Subject)"
+          Write-Host "Issuer: $($sig.SignerCertificate.Issuer)"
+          Write-Host "Thumbprint: $($sig.SignerCertificate.Thumbprint)"
+          Write-Host "TimeStamper: $($sig.TimeStamperCertificate.Subject)"
+          if (-not $sig.SignerCertificate) {
+            throw "Installer is not signed (SignerCertificate is null, Status=$($sig.Status))"
+          }
+          if ($sig.Status -in @('NotSigned', 'HashMismatch', 'NotSupportedFileFormat', 'Incompatible')) {
+            throw "Invalid Authenticode signature status: $($sig.Status) ($($sig.StatusMessage))"
+          }
+          if ($sig.SignerCertificate.Subject -notlike "*$env:EXPECTED_SUBJECT*") {
+            throw "Unexpected signer subject: $($sig.SignerCertificate.Subject)"
+          }
+          if ($sig.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $env:EXPECTED_THUMBPRINT.ToUpperInvariant()) {
+            throw "Unexpected signer thumbprint: $($sig.SignerCertificate.Thumbprint) (expected $env:EXPECTED_THUMBPRINT)"
+          }
+          Write-Host "Authenticode signature verified for $env:EXPECTED_SUBJECT ($env:EXPECTED_THUMBPRINT)."
+
       - name: Upload Windows installer workflow artifact
         uses: actions/upload-artifact@v7
         with:
@@ -175,7 +209,7 @@ jobs:
           retention-days: 14
           compression-level: 0
 
-      - name: Upload Windows installer to GitHub Release
+      - name: Upload Windows installer and release helpers to GitHub Release
         if: ${{ github.event_name == 'push' || inputs.upload_to_release }}
         shell: bash
         env:
@@ -185,7 +219,16 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET_PATH" --clobber --repo "${{ github.repository }}"
+            assets=("$ASSET_PATH")
+            for helper in \
+              scripts/fork-release/trust-cert-windows.cmd \
+              scripts/fork-release/install-macos.sh \
+              scripts/fork-release/comilogic-dev.cer; do
+              if [[ -f "$helper" ]]; then
+                assets+=("$helper")
+              fi
+            done
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "${{ github.repository }}"
           else
             echo "::notice::Release $TAG does not exist yet in ${{ github.repository }}; Windows installer is available in workflow artifacts."
           fi
