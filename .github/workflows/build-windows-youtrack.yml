@@ -1,0 +1,191 @@
+name: Build Windows Installer (YouTrack Fork)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag in yudi-xiao/orca to upload the Windows installer into (defaults to v<package.json version>)
+        required: false
+        type: string
+        default: ''
+      upload_to_release:
+        description: Upload built Windows .exe installer to the GitHub Release for tag
+        required: false
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'v*-youtrack*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-youtrack-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-win:
+    if: github.repository == 'yudi-xiao/orca'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+
+    steps:
+      - name: Enable parallel Windows checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Resolve version and release tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [[ -n "$INPUT_TAG" ]]; then
+            tag="$INPUT_TAG"
+          elif [[ "$REF_TYPE" == "tag" ]]; then
+            tag="$REF_NAME"
+          else
+            tag="v${version}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Resolved version=$version tag=$tag"
+
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-win-
+
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+
+      - name: Install mobile dependencies
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build desktop release assets
+        shell: bash
+        run: pnpm run build:release
+
+      - name: Package Windows NSIS installer (unsigned)
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 30
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --x64 --publish never
+        env:
+          ORCA_BUILD_COMMIT: ${{ github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+
+      - name: Stage versioned Windows installer and compute SHA256
+        id: artifact
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          src="dist/orca-windows-setup.exe"
+          test -s "$src"
+          out="dist/orca-${VERSION}-windows-x64-setup.exe"
+          cp "$src" "$out"
+          sha="$(sha256sum "$out" | awk '{print $1}')"
+          size="$(wc -c < "$out" | tr -d ' ')"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          echo "name=orca-${VERSION}-windows-x64-setup.exe" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          echo "size=$size" >> "$GITHUB_OUTPUT"
+          echo "Built $out ($size bytes, sha256=$sha)"
+
+      - name: Upload Windows installer workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-${{ steps.meta.outputs.version }}-windows-x64-setup
+          path: ${{ steps.artifact.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload Windows installer to GitHub Release
+        if: ${{ github.event_name == 'push' || inputs.upload_to_release }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ASSET_PATH: ${{ steps.artifact.outputs.path }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET_PATH" --clobber --repo "${{ github.repository }}"
+          else
+            echo "::notice::Release $TAG does not exist yet in ${{ github.repository }}; Windows installer is available in workflow artifacts."
+          fi
