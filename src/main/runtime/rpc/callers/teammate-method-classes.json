@@ -1286,7 +1286,13 @@
     "workspacePorts.probePage",
     "worktree.persistSortOrder",
     "worktree.releaseBotHome",
-    "worktree.resolveCallerParent"
+    "worktree.resolveCallerParent",
+    "youtrack.commentAdd",
+    "youtrack.create",
+    "youtrack.fieldSet",
+    "youtrack.issue",
+    "youtrack.list",
+    "youtrack.stateSet"
   ],
   "hostWindow": {
     "refused": ["terminal.reveal"],
