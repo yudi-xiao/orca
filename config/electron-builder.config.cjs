@@ -149,6 +149,10 @@ const isLinuxAdhoc = process.env.ORCA_LINUX_ADHOC === '1'
 const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
+const hasWinCscSigning =
+  Boolean(process.env.WIN_CSC_LINK || process.env.CSC_LINK) &&
+  !process.env.ORCA_WIN_UNINSTALLER_EXPORT_PATH &&
+  !process.env.ORCA_WIN_UNINSTALLER_SIGNED_PATH
 const localBuildVersion =
   isMacRelease || isWinDevChannel || isLinuxDevChannel
     ? undefined
@@ -345,6 +349,7 @@ module.exports = {
     '!out/runtimes{,/**/*}',
     '!out/node-runtime-cache{,/**/*}',
     '!config{,/**/*}',
+    '!scripts{,/**/*}',
     // Cloud services deploy separately; their sources are not desktop runtime resources.
     '!cloud{,/**/*}',
     // Release archives and other build staging are not runtime resources.
@@ -841,10 +846,14 @@ module.exports = {
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
-    signtoolOptions: {
-      sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel ? {} : { publisherName: 'SignPath Foundation' })
-    },
+    signtoolOptions: hasWinCscSigning
+      ? {
+          signingHashAlgorithms: ['sha256']
+        }
+      : {
+          sign: signWindowsUninstallerViaSignPath,
+          ...(isWinDevChannel ? {} : { publisherName: 'SignPath Foundation' })
+        },
     ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
       ...commonExtraResources,
@@ -1160,17 +1169,20 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
+  const keychainFile = process.env.ORCA_MAC_SIGN_KEYCHAIN || codeSigningInfo?.keychainFile
   const identity =
     process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
     process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+    findInstalledMacSigningIdentity(keychainFile) ??
     (isMacRelease ? null : '-')
   if (!identity) {
     throw new Error('Missing signing identity for Orca Computer Use helper app')
   }
   // Why: TCC grants attach to this nested app's code identity. Sign it before
   // the outer Orca.app is sealed so production builds preserve that identity.
-  execFileSync('codesign', codesignArgs(identity, helperAppPath), { stdio: 'inherit' })
+  execFileSync('codesign', codesignArgs(identity, helperAppPath, keychainFile), {
+    stdio: 'inherit'
+  })
   execFileSync('codesign', ['--verify', '--deep', '--strict', helperAppPath], {
     stdio: 'inherit'
   })
@@ -1221,15 +1233,19 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
+  const keychainFile = process.env.ORCA_MAC_SIGN_KEYCHAIN || codeSigningInfo?.keychainFile
   const identity =
     process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+    findInstalledMacSigningIdentity(keychainFile) ??
     (isMacRelease ? null : '-')
   if (!identity) {
     throw new Error(`Missing signing identity for ${helperName} helper`)
   }
   // Why: nested executables must be signed before the outer app bundle is sealed.
   const args = ['--force', '--sign', identity]
+  if (keychainFile && identity !== '-') {
+    args.push('--keychain', keychainFile)
+  }
   if (isMacRelease) {
     args.push('--options', 'runtime', '--timestamp')
   }
@@ -1241,8 +1257,11 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   execFileSync('codesign', ['--verify', '--strict', helperPath], { stdio: 'inherit' })
 }
 
-function codesignArgs(identity, targetPath) {
+function codesignArgs(identity, targetPath, keychainFile) {
   const args = ['--force', '--deep', '--sign', identity]
+  if (keychainFile && identity !== '-') {
+    args.push('--keychain', keychainFile)
+  }
   if (isMacRelease) {
     args.push(
       '--options',
