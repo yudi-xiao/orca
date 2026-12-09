@@ -1,7 +1,7 @@
 import type { LinearSaveIssueRequest } from '../../shared/linear/agent-access'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import { buildCurrentWorktreeContext } from '../current-worktree-context'
 import {
-  buildLinearCurrentContext,
   getDueDateFlag,
   getOptionalWriteId,
   getPriorityFlag,
@@ -31,7 +31,7 @@ export async function buildSaveIssueRequest(
     input,
     current,
     workspaceId: getOptionalStringFlag(flags, 'workspace'),
-    context: buildLinearCurrentContext(cwd, remote),
+    context: buildCurrentWorktreeContext(cwd, remote),
     team: getOptionalStringFlag(flags, 'team'),
     title: getOptionalStringFlag(flags, 'title'),
     description: description ?? body,
